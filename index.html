@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#263B65">
 <title>Estoque UROtherap</title>
 <link rel="icon" type="image/png" href="img/favicon.png">
@@ -74,7 +74,10 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .search{flex:1;max-width:380px;display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:0 12px;color:var(--muted);position:relative}
 .search input{border:0;background:none;outline:none;padding:10px 0;width:100%;color:var(--ink)}
 .search kbd{font:600 11px var(--font);background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
-.sresults{position:absolute;top:calc(100% + 6px);left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:20;max-height:360px;overflow:auto}
+.sresults{position:absolute;top:calc(100% + 6px);left:0;width:min(640px, calc(100vw / var(--z, 1) - 300px));min-width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:40;max-height:min(70vh, 560px);overflow:auto}
+.sres-h{font-size:11.5px;color:var(--muted);padding:4px 10px 6px}
+.sresults button{color:var(--ink)}
+.sresults .gcod{max-width:38%}
 .sresults button{display:flex;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;gap:10px;align-items:center}
 .sresults button:hover{background:var(--surface-2)}
 .top .sp{flex:1}
@@ -171,9 +174,12 @@ td.r,th.r{text-align:right}
 .muted{color:var(--muted)}
 
 /* ---------- Modal ---------- */
-.ov{position:fixed;inset:0;background:rgba(31,42,68,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.ov{position:fixed;top:0;left:0;width:calc(100vw / var(--z, 1));height:calc(100vh / var(--z, 1));height:calc(100dvh / var(--z, 1));background:rgba(31,42,68,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal{background:#fff;border-radius:18px;width:min(560px,100%);max-height:calc(100% - 20px);overflow:auto;box-shadow:0 20px 60px rgba(31,42,68,.25)}
 .modal.wide{width:min(860px,100%)}
+.modal.alta{height:min(820px, calc(100% - 20px));display:flex;flex-direction:column}
+.modal.alta .m-b{flex:1;overflow:auto}
+.modal.alta .plist{max-height:none}
 .ov.drawer{justify-content:flex-end;padding:0}
 .ov.drawer .modal{height:100%;max-height:none;border-radius:18px 0 0 18px;width:min(640px,100%)}
 .m-h{display:flex;align-items:flex-start;gap:12px;padding:20px 22px 8px;position:sticky;top:0;background:#fff;z-index:2}
@@ -292,8 +298,10 @@ tr.sub-row td{font-size:13px}tr.sub-row td:first-child{padding-left:28px}
   .ov{padding:0;align-items:flex-end}
   .modal{border-radius:18px 18px 0 0;max-height:94%}
   .ov.drawer .modal{border-radius:18px 18px 0 0;height:94%}
+  .modal.alta{height:96%;max-height:96%}
   .hide-m{display:none}
   input:not([type=checkbox]):not([type=radio]),select,textarea,.field{font-size:16px!important}
+  .sresults{position:fixed;top:calc(var(--topo, 70px) + 6px);left:8px;right:8px;width:auto;min-width:0;max-height:calc(100dvh / var(--z, 1) - var(--topo, 70px) - 110px)}
   .m-f{flex-wrap:wrap;gap:8px;padding:12px 14px calc(14px + env(safe-area-inset-bottom))}
   .m-f .btn{flex:1 1 calc(50% - 4px);justify-content:center;margin-right:0!important;min-width:0}
 }
@@ -476,6 +484,8 @@ const API = ONLINE ? (() => {
     salvarUsuario: u => rpc("salvar_usuario", { p_dados: u }),
     excluirUsuario: id => rpc("excluir_usuario", { p_id: id }),
     alterarMeuPin: (atual, novo) => rpc("alterar_meu_pin", { p_pin: atual, p_novo: novo }),
+    carimbos: () => rpc("ler_carimbos", {}).then(r => r.dados || {}),
+    salvarCarimbo: (tipo, img) => rpc("salvar_carimbo", { p_tipo: tipo, p_imagem: img || "" }),
     async auditoria(){ return (await rpc("ler_auditoria", { p_limite: 3000 })).dados; },
     async pacientes(){ return (await rpc("ler_pacientes", { p_limite: 20000 })).dados || {}; },
     registrarBackup: () => rpc("registrar_backup", {})
@@ -511,6 +521,8 @@ const API = ONLINE ? (() => {
     async carregar(){ return { itens: db.itens, lotes: db.lotes, movs: db.movs.slice(0,1000), config: db.config, listas: db.listas.filter(l => l.ativo !== false), listaItens: db.listaItens }; },
     async entrarNome(nome, pin){ const u = db.usuarios.find(x => !x.excluido && norm(x.nome) === norm(nome)); if(!u || u.pin !== pin) throw new Error("Nome ou PIN incorreto."); if(!u.ativo) throw new Error("Este acesso está bloqueado. Fale com o administrador."); return pub(u); },
     async usuarios(){ const q = quem(false); const adm = q.papel === "admin"; return db.usuarios.filter(u => adm || !u.excluido).map(u => adm ? { ...pub(u), excluido: !!u.excluido, excluido_em: u.excluido_em || null, nome_completo: u.nome_completo || null, funcao: u.funcao || null, criado_em: u.criado_em || null, historico: u.historico || [] } : pub(u)).sort((a,b) => a.nome.localeCompare(b.nome)); },
+    async carimbos(){ quem(true); return JSON.parse(JSON.stringify(db.carimbos || {})); },
+    async salvarCarimbo(tipo, img){ const u = quem(true); db.carimbos ||= {}; if(!img) delete db.carimbos[tipo]; else db.carimbos[tipo] = { imagem: img, atualizado_em: new Date().toISOString(), atualizado_por: u.nome }; salvar(); return { ok: true }; },
     async alterarMeuPin(atual, novo){ const s = S.sessao; const u = s && db.usuarios.find(x => x.id === s.id && x.ativo && !x.excluido); if(!u) throw new Error("Sessão inválida. Entre novamente.");
       if(u.pin !== atual) throw new Error("O PIN atual está incorreto."); if(!/^\d{4,6}$/.test(novo)) throw new Error("O novo PIN deve ter de 4 a 6 números.");
       u.pin = novo; (u.historico ||= []).push({ acao: "pin_alterado", em: new Date().toISOString(), por: u.nome }); aud(u, "UPDATE", "usuarios", { id: u.id, nome: u.nome }, { id: u.id, nome: u.nome, pin_alterado: true }); salvar(); return { ok: true }; },
@@ -727,7 +739,7 @@ function shell(){
         <b>${equipe.length ? equipe.length + (equipe.length > 1 ? " pessoas registraram" : " pessoa registrou") + " hoje" : "Nenhum registro hoje ainda"}</b>
       </div>
       <div class="me">${av(s.nome,34)}<div><b>${esc(s.nome)}</b><small>${s.papel === "admin" ? "Administrador" : "Funcionária"}</small></div>
-        <button class="iconbtn" data-act="meuPin" title="Alterar meu PIN" aria-label="Alterar meu PIN" ${S.offline ? "disabled" : ""}>${ic("shield")}</button><button class="iconbtn" data-act="sair" title="Sair" aria-label="Sair">${ic("out")}</button></div>
+        <a class="iconbtn" href="#mais" title="Tamanho da tela e mais opções" aria-label="Tamanho da tela e mais opções" style="font-weight:700;font-size:13px;text-decoration:none;display:grid;place-items:center">Aa</a><button class="iconbtn" data-act="meuPin" title="Alterar meu PIN" aria-label="Alterar meu PIN" ${S.offline ? "disabled" : ""}>${ic("shield")}</button><button class="iconbtn" data-act="sair" title="Sair" aria-label="Sair">${ic("out")}</button></div>
     </div>
   </aside>
   <div class="main">
@@ -992,6 +1004,7 @@ function vBackup(){
     <div class="pad"><p>Itens sem preço próprio usam automaticamente o custo de compra mais esta margem. O preço digitado no item continua valendo para aquele item. A mudança vale para os próximos procedimentos confirmados; os já confirmados mantêm o valor.</p>
     <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><label class="f" style="width:180px">Margem sobre o custo (%)<input id="cfg_margem" type="number" min="0" max="999" step="0.5" value="${esc(margemCobranca())}"></label><button class="btn pri" data-act="salvarMargem">${ic("check",16,2.2)}Salvar margem</button>
     <span class="muted" style="font-size:12.5px">Ex.: custo R$ 10,00 → cobrança ${fBRL(precoDe({ custo_unit: 10 }))}</span></div></div></div>` : ""}
+  ${isAdmin() && !S.offline ? cardCarimbos() : ""}
   <div class="cards2">
     <div class="card"><div class="card-h"><h2>Mais usados nos últimos 30 dias</h2></div>
       ${rank.length ? `<div class="bars">${rank.map(x => `<div class="bar-row"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.i.nome)}</span><div class="bar"><i style="width:${x.q / mx * 100}%"></i></div><b class="num" style="text-align:right">${fNum(x.q)} ${esc(low(x.i.unidade))}</b></div>`).join("")}</div>` : `<div class="empty">Ainda não há saídas registradas nos últimos 30 dias.</div>`}</div>
@@ -1129,7 +1142,7 @@ function renderMov(){
     ${M.tipo === "ajuste" && l ? `<div class="note info">Saldo no sistema: ${fNum(l.quantidade)}. Informe quanto há fisicamente; a diferença é registrada como ajuste.</div>` : ""}`;
   }
   if(M.erro) corpo += `<div class="err" role="alert">${esc(M.erro)}</div>`;
-  abrir(`<div class="modal" role="dialog" aria-modal="true">${mHead(tit, "Registrado em nome de " + esc(S.sessao.nome))}<div class="m-b">${corpo}</div>
+  abrir(`<div class="modal alta" role="dialog" aria-modal="true">${mHead(tit, "Registrado em nome de " + esc(S.sessao.nome))}<div class="m-b">${corpo}</div>
   <div class="m-f"><button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" data-act="mSalvar" ${i ? "" : "disabled"}>${ic("check",16,2.2)}Registrar</button></div></div>`);
 }
 async function salvarMov(btn){
@@ -1578,8 +1591,8 @@ const hhmm = t => t ? String(t).slice(0, 5) : "—";
 const PST = { aberto: ["p-warn","Em andamento"], confirmado: ["p-ok","Confirmado"], cancelado: ["p-mute","Cancelado"] };
 
 function vCirurgias(){
-  const aba = S.f.aba || "proc";
-  const tabs = `<div class="seg" style="grid-template-columns:repeat(2,1fr);max-width:420px"><button data-act="cirAba" data-v="proc" class="${aba === "proc" ? "on" : ""}">Procedimentos</button><button data-act="cirAba" data-v="listas" class="${aba === "listas" ? "on" : ""}">Listas padrão</button></div>`;
+  const aba = S.f.aba || "listas";
+  const tabs = `<div class="seg" style="grid-template-columns:repeat(2,1fr);max-width:420px"><button data-act="cirAba" data-v="listas" class="${aba === "listas" ? "on" : ""}">Listas padrão</button><button data-act="cirAba" data-v="proc" class="${aba === "proc" ? "on" : ""}">Procedimentos</button></div>`;
   const head = `${banners()}<div class="head"><div><h1>Cirurgias e procedimentos</h1><p>Listas padrão de materiais por cirurgia e o registro do que foi realmente usado em cada procedimento.</p></div><div class="sp"></div>
     ${aba === "proc" ? `<button class="btn pri" data-act="procNovo" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Novo procedimento</button>` : `<button class="btn pri" data-act="listaNova" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Nova lista</button>`}</div>${tabs}`;
   return head + (aba === "proc" ? vProcs() : vListas());
@@ -1870,12 +1883,13 @@ function htmlDocumento(d){
   .pac{border:1.5px solid #263B65;border-radius:6px;padding:10px 12px;margin:8px 0 14px;display:grid;gap:10px}.pac div{display:flex;gap:6px;align-items:flex-end}.pac span{flex:1;border-bottom:1px solid #1F2A44;min-height:16px;padding:0 2px}
   h2{font-size:13px;color:#263B65;margin:14px 0 6px}table{width:100%;border-collapse:collapse}th{background:#E9EDF5;color:#263B65;text-align:left;padding:6px;font-size:11px;border:1px solid #CCD3E2}td{padding:6px;border:1px solid #DDD;vertical-align:top}.r{text-align:right;white-space:nowrap}
   .tot{margin-top:10px;margin-left:auto;width:min(320px,100%)}.tot td{border:0;border-bottom:1px solid #E9E4DA}.tot tr:last-child td{font-size:14px;font-weight:bold;color:#263B65;border-bottom:2px solid #C1982F}
-  .decl{margin-top:16px;font-size:12px}.ass{display:flex;gap:36px;margin-top:44px}.ass div{flex:1;border-top:1px solid #1F2A44;padding-top:5px;text-align:center;color:#6F7688;font-size:11.5px}
+  .decl{margin-top:16px;font-size:12px}.ass{display:flex;gap:36px;margin-top:96px}.ass div{flex:1;border-top:1px solid #1F2A44;padding-top:5px;text-align:center;color:#6F7688;font-size:11.5px;position:relative}.ass img{position:absolute;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);max-height:88px;max-width:92%}
+  .bar .cb{display:flex;align-items:center;gap:6px;font-size:13px;background:rgba(255,255,255,.12);padding:8px 10px;border-radius:10px;cursor:pointer}.bar .cb input{width:18px;height:18px}
   .rod{margin-top:22px;border-top:1px solid #E9E4DA;padding-top:8px;color:#6F7688;font-size:10.5px;text-align:center;line-height:1.5}
   @media(max-width:600px){.folha{margin:0;padding:18px 14px}.grid{grid-template-columns:1fr}.top img{height:48px}}
   @media print{body{background:#fff}.bar,.msg{display:none!important}.folha{box-shadow:none;margin:0;max-width:none;padding:0}@page{margin:12mm}}
   </style></head><body>
-  <div class="bar"><b>Documento do procedimento</b><button id="bpdf">⬇ Baixar PDF</button><button onclick="voltar()">← Voltar ao app</button></div>
+  <div class="bar"><b>Documento do procedimento</b>${["medico","clinica"].filter(t => d.carimbos && d.carimbos[t]).map(t => `<label class="cb"><input type="checkbox" data-cb="${t}" checked> Carimbo ${t === "medico" ? "do médico" : "da UROtherap"}</label>`).join("")}<button id="bpdf">⬇ Baixar PDF</button><button onclick="voltar()">← Voltar ao app</button></div>
   <div class="msg" id="msg"></div>
   <div class="folha">
   <div class="top"><img src="${e(d.logo)}" alt="UROtherap"><div><h1>${e(d.titulo)}</h1><p>Emitido em ${e(d.emitidoEm)}</p></div></div>
@@ -1891,7 +1905,7 @@ function htmlDocumento(d){
   <table class="tot"><tr><td>Materiais e medicamentos</td><td class="r">${brl(d.totMat)}</td></tr>${d.extras.length ? `<tr><td>Taxas e outros</td><td class="r">${brl(d.totTax)}</td></tr>` : ""}<tr><td>TOTAL</td><td class="r">${brl(d.total)}</td></tr></table>
   ${d.observacoes ? `<p><b>Observações:</b> ${e(d.observacoes)}</p>` : ""}
   <p class="decl">Declaramos, para fins de reembolso, que os materiais, medicamentos e taxas acima foram utilizados no procedimento descrito.</p>
-  <div class="ass"><div>Médico responsável<br>(assinatura, carimbo e CRM)</div><div>${e(d.clinica.nome.split(" - ")[0])}<br>(assinatura e carimbo)</div></div>
+  <div class="ass"><div>${d.carimbos && d.carimbos.medico ? `<img id="img_medico" src="${e(d.carimbos.medico)}" alt="">` : ""}Médico responsável<br>(assinatura, carimbo e CRM)</div><div>${d.carimbos && d.carimbos.clinica ? `<img id="img_clinica" src="${e(d.carimbos.clinica)}" alt="">` : ""}${e(d.clinica.nome.split(" - ")[0])}<br>(assinatura e carimbo)</div></div>
   <div class="rod">${e(d.clinica.nome)}${d.clinica.cnpj ? ` · CNPJ ${e(d.clinica.cnpj)}` : ""}<br>${e(d.clinica.endereco)} · ${e(d.clinica.telefone)}<br>Conferido no sistema por ${e(d.conferido)} em ${e(d.confirmadoEm)}</div>
   </div>
   <script src="${e(new URL("vendor/pdflib/pdf-lib.min.js", location.href).href)}"><\/script>
@@ -1899,6 +1913,7 @@ function htmlDocumento(d){
   var DADOS = ${JSON.stringify(d).replace(/</g, "\\u003c")};
   ${pdfDocumento.toString()}
   function voltar(){ try { window.close(); } catch(e){} setTimeout(function(){ var m = document.getElementById("msg"); m.style.display = "block"; m.textContent = "Se esta aba não fechar sozinha, volte para a aba do app (o app continua aberto)."; }, 300); }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cb]"), function(c){ c.onchange = function(){ DADOS.usar[c.dataset.cb] = c.checked; var im = document.getElementById("img_" + c.dataset.cb); if(im) im.style.display = c.checked ? "" : "none"; }; });
   document.getElementById("bpdf").onclick = async function(){
     var b = this; b.disabled = true; b.textContent = "Gerando…";
     try { var bytes = await pdfDocumento(DADOS, window.PDFLib); var blob = new Blob([bytes], { type: "application/pdf" }); var url = URL.createObjectURL(blob);
@@ -1961,8 +1976,12 @@ async function pdfDocumento(d, L){
   var tot = function(r, v, forte){ txt(r, xl, y, { bold: !!forte, size: forte ? 11 : 9, color: forte ? azul : tinta }); txt(v, xr, y, { bold: !!forte, size: forte ? 11 : 9, color: forte ? azul : tinta, align: "right" }); y -= 6; page.drawLine({ start: { x: xl, y: y }, end: { x: xr, y: y }, thickness: forte ? 1.4 : 0.4, color: forte ? ouro : linha }); y -= 12; };
   tot("Materiais e medicamentos", brl(d.totMat)); if(d.extras.length) tot("Taxas e outros", brl(d.totTax)); tot("TOTAL", brl(d.total), true);
   if(d.observacoes){ precisa(30); campo("Observações:", d.observacoes, M, T); y -= 16; }
-  precisa(110); y -= 4; quebra("Declaramos, para fins de reembolso, que os materiais, medicamentos e taxas acima foram utilizados no procedimento descrito.", F, 9, T).forEach(function(l){ txt(l, M, y); y -= 12; });
-  y -= 44; var aw = (T - 30) / 2;
+  precisa(150); y -= 4; quebra("Declaramos, para fins de reembolso, que os materiais, medicamentos e taxas acima foram utilizados no procedimento descrito.", F, 9, T).forEach(function(l){ txt(l, M, y); y -= 12; });
+  y -= 92; var aw = (T - 30) / 2;
+  var carimbo = async function(dataUrl, cx){ var im = await doc.embedPng(dataUrl); var f = Math.min((aw * 0.92) / im.width, 84 / im.height); var w = im.width * f, h = im.height * f; page.drawImage(im, { x: cx - w / 2, y: y + 3, width: w, height: h }); };
+  var cb = d.carimbos || {}, us = d.usar || {};
+  if(cb.medico && us.medico) await carimbo(cb.medico, M + aw / 2);
+  if(cb.clinica && us.clinica) await carimbo(cb.clinica, M + aw + 30 + aw / 2);
   page.drawLine({ start: { x: M, y: y }, end: { x: M + aw, y: y }, thickness: 0.7, color: tinta }); page.drawLine({ start: { x: M + aw + 30, y: y }, end: { x: W - M, y: y }, thickness: 0.7, color: tinta });
   txt("Médico responsável (assinatura, carimbo e CRM)", M + aw / 2, y - 11, { size: 8, color: cinza, align: "center" }); txt(d.clinica.nome.split(" - ")[0] + " (assinatura e carimbo)", M + aw + 30 + aw / 2, y - 11, { size: 8, color: cinza, align: "center" });
   y -= 28; txt("Conferido no sistema por " + d.conferido + " em " + d.confirmadoEm, M, y, { size: 7.5, color: cinza });
@@ -1977,8 +1996,61 @@ function abrirDocumento(id, antes){
   (async () => {
     try { if(antes) await antes(); } catch(e){ w.close(); const el = $("#pr_err"); if(el) el.textContent = e.message; else toast(e.message, true); return; }
     const p = S.procs.find(x => x.id === id); if(!p){ w.close(); toast("Procedimento não encontrado.", true); return; }
-    w.document.open(); w.document.write(htmlDocumento(dadosDocumento(p))); w.document.close();
+    try { if(!S.carimbos || S.carimbos.erro) S.carimbos = await API.carimbos(); } catch(e){ S.carimbos = undefined; }
+    const d = dadosDocumento(p); const c = S.carimbos || {};
+    d.carimbos = { medico: c.medico ? c.medico.imagem : null, clinica: c.clinica ? c.clinica.imagem : null }; d.usar = { medico: !!d.carimbos.medico, clinica: !!d.carimbos.clinica };
+    w.document.open(); w.document.write(htmlDocumento(d)); w.document.close();
   })();
+}
+
+/* ---- carimbos com assinatura para o demonstrativo (só administrador) ---- */
+const CARIMBO_NOMES = { medico: "Médico responsável", clinica: "UROtherap" };
+function cardCarimbos(){
+  if(S.carimbos === undefined){ S.carimbos = null; API.carimbos().then(c => { S.carimbos = c; if(S.rota === "backup") render(); }).catch(e => { S.carimbos = { erro: e.message }; if(S.rota === "backup") render(); }); }
+  const c = S.carimbos;
+  const bloco = t => { const x = c && c[t];
+    return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px"><b>${CARIMBO_NOMES[t]}</b>
+      <div style="height:110px;display:grid;place-items:center;background:repeating-conic-gradient(#F1F2F5 0% 25%, #fff 0% 50%) 0 0/16px 16px;border-radius:8px">${x ? `<img src="${esc(x.imagem)}" alt="Carimbo ${CARIMBO_NOMES[t]}" style="max-height:100px;max-width:100%">` : `<span class="muted" style="font-size:12.5px">Nenhum carimbo cadastrado</span>`}</div>
+      ${x ? `<small class="muted">Atualizado em ${fDH(x.atualizado_em)}${x.atualizado_por ? " por " + esc(x.atualizado_por) : ""}</small>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm" style="cursor:pointer">${ic("up",14)}${x ? "Trocar" : "Enviar"} (PDF ou foto)<input type="file" accept="application/pdf,image/png,image/jpeg" data-carimbo="${t}" style="display:none"></label>${x ? `<button class="btn sm danger" data-act="carimboRemover" data-v="${t}">Remover</button>` : ""}</div></div>`; };
+  return `<div class="card"><div class="card-h"><span class="kic" style="width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)">${ic("shield",18)}</span><h2>Carimbos com assinatura</h2></div>
+    <div class="pad"><p style="margin-top:0">Usados no demonstrativo de materiais, medicamentos e taxas. Ao baixar o PDF, você escolhe se quer os campos já carimbados e assinados. Só o administrador vê e usa estes carimbos. Envie um PDF ou uma foto do carimbo assinado em papel branco: o app recorta e deixa o fundo transparente.</p>
+    ${c === null ? `<div class="muted">Carregando…</div>` : c && c.erro ? `<div class="note warn">Não consegui carregar os carimbos: ${esc(c.erro)}</div>` : `<div class="cards2">${bloco("medico")}${bloco("clinica")}</div>`}
+    <div class="err" id="carimbo_err" role="alert"></div></div></div>`;
+}
+async function prepararCarimbo(file){
+  let canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+  if(/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)){
+    const pdfjs = await import(new URL("vendor/pdfjs/pdf.min.mjs", location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", location.href).href;
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise; const pg = await pdf.getPage(1);
+    const vp = pg.getViewport({ scale: 3 }); canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+  } else {
+    const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error("Não consegui abrir a imagem.")); i.src = URL.createObjectURL(file); });
+    const esc1 = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight)); canvas.width = Math.round(img.naturalWidth * esc1); canvas.height = Math.round(img.naturalHeight * esc1);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  }
+  // fundo claro → transparente; procura a área com tinta
+  const W = canvas.width, H = canvas.height, im = ctx.getImageData(0, 0, W, H), px = im.data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const k = (y * W + x) * 4, r = px[k], g = px[k + 1], b = px[k + 2];
+    const claro = Math.min(r, g, b), sat = Math.max(r, g, b) - claro;
+    if(claro > 215 && sat < 40){ px[k + 3] = 0; continue; }
+    if(claro > 170 && sat < 40) px[k + 3] = Math.round(255 * (215 - claro) / 45);
+    if(px[k + 3] > 60){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; } }
+  if(x1 < 0) throw new Error("Não encontrei o carimbo na imagem. Use um carimbo em papel branco.");
+  ctx.putImageData(im, 0, 0);
+  const m = 8; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, f = Math.min(1, 900 / cw, 450 / ch);
+  const out = document.createElement("canvas"); out.width = Math.round(cw * f); out.height = Math.round(ch * f);
+  out.getContext("2d").drawImage(canvas, x0, y0, cw, ch, 0, 0, out.width, out.height);
+  return out.toDataURL("image/png");
+}
+async function enviarCarimbo(tipo, file){
+  const err = $("#carimbo_err"); if(err) err.textContent = "";
+  try { toast("Preparando o carimbo…"); const img = await prepararCarimbo(file); await API.salvarCarimbo(tipo, img); S.carimbos = await API.carimbos(); render(); toast("Carimbo salvo. Confira a imagem."); }
+  catch(e){ if(err) err.textContent = e.message; else toast(e.message, true); }
 }
 
 /* ---- folha da lista padrão (para acompanhar a caixa de materiais) ---- */
@@ -2135,8 +2207,20 @@ function vMais(){
     ${isAdmin() ? l("auditoria","Auditoria","shield","Histórico de alterações") + l("usuarios","Usuários","users","Logins e PINs da equipe") : ""}
     ${S.offline ? "" : `<button class="mais-row" data-act="meuPin">${ic("shield",20)}<span><b>Alterar meu PIN</b><small>Troque a sua senha de acesso</small></span></button>`}
     <button class="mais-row sair" data-act="sair">${ic("out",20)}<span><b>Sair do app</b><small>Encerra a sua sessão neste aparelho</small></span></button>
+  </div></div>
+  ${cardTamanho()}`;
+}
+function cardTamanho(){
+  const z = tamanhoAtual(), k = TAMANHOS.findIndex(t => t[0] === z);
+  return `<div class="card" id="tamanho"><div class="card-h"><h2>Tamanho da tela</h2><span class="pill p-acc">${Math.round(z * 100)}% · ${TAMANHOS[k][1]}</span></div>
+  <div class="pad"><p style="margin-top:0">Deixe letras, botões e janelas menores ou maiores. Vale só para você, neste aparelho, e não muda nada para os outros usuários.</p>
+    <div style="display:flex;align-items:center;gap:10px"><button class="btn" data-act="tamMenos" ${k <= 0 ? "disabled" : ""} aria-label="Diminuir" style="font-size:13px;min-width:56px;justify-content:center">A−</button>
+      <input type="range" id="tam_range" min="0" max="${TAMANHOS.length - 1}" step="1" value="${k}" style="flex:1" aria-label="Tamanho da tela">
+      <button class="btn" data-act="tamMais" ${k >= TAMANHOS.length - 1 ? "disabled" : ""} aria-label="Aumentar" style="font-size:19px;min-width:56px;justify-content:center">A+</button></div>
+    <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px"><span>Menor</span><button class="btn sm" data-act="tamPadrao" ${z === 0.9 ? "disabled" : ""}>Voltar ao padrão</button><span>Maior</span></div>
   </div></div>`;
 }
+
 
 /* =====================================================================
    Login por nome + PIN
@@ -2182,7 +2266,17 @@ async function entrar(){
    ===================================================================== */
 const VIEWS = { hoje: vHoje, itens: vItens, cirurgias: vCirurgias, mais: vMais, movimentacoes: vMovs, validades: vValidades, compras: vCompras, backup: vBackup, auditoria: vAuditoria, usuarios: vUsuarios };
 const PARTS = { itens: listaItens, movimentacoes: listaMovs, auditoria: listaAud };
+/* ---- tamanho da interface: escolha de cada usuário, guardada neste aparelho ---- */
+const TAMANHOS = [[0.75, "Mínimo"], [0.8, "Bem pequeno"], [0.85, "Pequeno"], [0.9, "Padrão"], [1, "Médio"], [1.1, "Grande"], [1.2, "Muito grande"]];
+const chaveTam = () => "estoque_tamanho_" + (S.sessao && S.sessao.id ? S.sessao.id : "login");
+function tamanhoAtual(){ const v = Number(store.get(chaveTam()) || 0.9); return TAMANHOS.some(t => t[0] === v) ? v : 0.9; }
+function aplicarTamanho(){ const z = tamanhoAtual(); const h = document.documentElement; if(h.style.zoom !== String(z)){ h.style.zoom = z; h.style.setProperty("--z", z); } }
+function mudarTamanho(dir, v){
+  const xs = TAMANHOS.map(t => t[0]); let z = v != null ? Number(v) : xs[Math.min(xs.length - 1, Math.max(0, xs.indexOf(tamanhoAtual()) + dir))];
+  store.set(chaveTam(), String(z)); store.set("estoque_tamanho_login", String(z)); aplicarTamanho(); render();
+}
 function render(){
+  aplicarTamanho();
   if(!S.sessao){ $("#root").innerHTML = vLogin(); return; }
   const r = location.hash.slice(1); S.rota = VIEWS[r] ? r : "hoje";
   if(S.rotaAnt !== S.rota){ S.f = {}; S.rotaAnt = S.rota; }
@@ -2191,7 +2285,7 @@ function render(){
   window.scrollTo(0, y);
 }
 function toast(msg, ruim){ const t = $("#toast"); t.innerHTML = `<div class="toast ${ruim ? "bad" : ""}" role="status">${ic(ruim ? "alert" : "check",18)}<span>${esc(msg)}</span></div>`; clearTimeout(toast.t); toast.t = setTimeout(() => t.innerHTML = "", ruim ? 7000 : 3800); }
-function sair(){ S.sessao = null; S.pac = {}; S.procs = []; S.usuarios = []; if(ONLINE) S.itens = S.itens.map(i => ({ ...i, custo_unit: null })); store.sdel("estoque_sessao"); fechar(); L = { nome: store.get("estoque_login_nome") || "", pin: "", erro: "", lembrar: true, enviando: false }; derivar(); location.hash = ""; render(); }
+function sair(){ S.carimbos = undefined; S.sessao = null; S.pac = {}; S.procs = []; S.usuarios = []; if(ONLINE) S.itens = S.itens.map(i => ({ ...i, custo_unit: null })); store.sdel("estoque_sessao"); fechar(); L = { nome: store.get("estoque_login_nome") || "", pin: "", erro: "", lembrar: true, enviando: false }; derivar(); location.hash = ""; render(); }
 let ultimoToque = Date.now(); const tocar = () => ultimoToque = Date.now();
 
 const ACT = {
@@ -2246,6 +2340,8 @@ const ACT = {
   userBloq: (d, el) => { const u = S.usuarios.find(x => x.id === UX.id); if(u) salvarUser(u.id, el, { ativo: !u.ativo, pin: "" }); },
   userExcluir: (d, el) => excluirUser(el),
   listaPDF: () => abrirListaPDF(),
+  carimboRemover: async (d, el) => { if(el.dataset.ok !== "1"){ el.dataset.ok = "1"; el.textContent = "Toque de novo para remover"; return; } el.disabled = true; try { await API.salvarCarimbo(d.v, ""); S.carimbos = await API.carimbos(); render(); toast("Carimbo removido."); } catch(e){ toast(e.message, true); el.disabled = false; } },
+  tamMenos: () => mudarTamanho(-1), tamMais: () => mudarTamanho(1), tamPadrao: () => mudarTamanho(0, 0.9),
   meuPin: () => abrirMeuPin(), meuPinSalvar: (d, el) => salvarMeuPin(el),
   lDig: (d) => lDig(d.v), lApaga: () => { lSync(); L.pin = L.pin.slice(0, -1); L.erro = ""; lDots(); }, lEntrar: () => entrar(),
   consultaOffline: () => { S.sessao = { id: null, nome: "Consulta offline", papel: "funcionaria", pin: "" }; render(); },
@@ -2293,11 +2389,15 @@ document.addEventListener("input", e => {
     if(nfCampo(inp)) renderNF(true); return; }
   if(t.dataset.nf !== undefined && NF){ if(nfCampo(t)) renderNF(true); return; }
   if(t.dataset.f){ S.f[t.dataset.f] = t.value; const el = $("#lista"); if(el && PARTS[S.rota]) el.innerHTML = PARTS[S.rota](); return; }
+  if(t.id === "tam_range"){ mudarTamanho(0, TAMANHOS[Number(t.value)][0]); const r = $("#tam_range"); if(r) r.focus(); return; }
   if(t.id === "m_busca" && M){ M.busca = t.value; $("#m_plist").innerHTML = resBusca("m", t.value); return; }
-  if(t.id === "gsearch"){ const q = norm(t.value); const box = $("#gres"); if(!q){ box.innerHTML = ""; return; }
-    const xs = D.itens.filter(x => norm([x.nome, x.descricao, x.cod_fornecedor, x.codigo, x.fornecedor, ...x.lotes.map(l => l.lote)].join(" ")).includes(q)).slice(0, 8);
-    box.innerHTML = `<div class="sresults">${xs.map(x => `<button data-item="${x.id}">${av(x.categoria, 28)}<span><b>${esc(x.nome)}</b><br><small class="muted">${fNum(x.saldo)} ${esc(low(x.unidade))} · ${esc(x.local || "")}</small></span></button>`).join("") || `<div class="empty">Nada encontrado.</div>`}</div>`; }
+  if(t.id === "gsearch"){ const box = $("#gres"); const ws = norm(t.value).split(/\s+/).filter(Boolean); if(!ws.length){ box.innerHTML = ""; return; }
+    const xs = D.itens.filter(x => { const h = norm([x.nome, x.descricao, x.cod_fornecedor, x.codigo, x.fornecedor, ...x.lotes.map(l => l.lote)].join(" ")); return ws.every(w => h.includes(w)); })
+      .sort((a, b) => String(a.codigo || a.nome).localeCompare(String(b.codigo || b.nome), "pt") || String(a.prox || "9999").localeCompare(String(b.prox || "9999"))).slice(0, 20);
+    const topo = (t.closest(".top") || t).getBoundingClientRect().bottom;
+    box.innerHTML = `<div class="sresults" style="--topo:${Math.round(topo)}px"><div class="sres-h">${xs.length ? xs.length + (xs.length === 20 ? "+" : "") + " resultado(s) · toque para abrir" : ""}</div>${xs.map(x => `<button data-item="${x.id}">${x.codigo ? `<span class="gcod">${esc(x.codigo)}</span>` : av(x.categoria, 28)}<span style="min-width:0;flex:1"><b>${esc(x.nome)}</b><br><small class="muted">Saldo: <b>${fNum(x.saldo)} ${esc(low(x.unidade))}</b> · ${esc(x.fornecedor || "sem fornecedor")}${x.local ? " · " + esc(x.local) : ""}</small></span>${x.prox ? pillValidade(x.prox) : ""}</button>`).join("") || `<div class="empty">Nada encontrado.</div>`}</div>`; }
 });
+document.addEventListener("change", e => { const t = e.target; if(t.dataset && t.dataset.carimbo && t.files && t.files[0]){ enviarCarimbo(t.dataset.carimbo, t.files[0]); t.value = ""; } });
 document.addEventListener("keydown", e => {
   tocar();
   if(e.key === "Escape" && $("#modal").innerHTML && !(PR && PR.etapa !== "ver") && !(LE && !LE.leitura)) fechar();
