@@ -474,7 +474,7 @@ const API = ONLINE ? (() => {
     },
     async usuarios(){ return (await rpc("listar_usuarios", {})).dados || []; },
     async custos(){ return (await rpc("ler_custos", {})).dados || {}; },
-    async procs(){ return (await rpc("ler_procedimentos", { p_limite: 300 })).dados || []; },
+    async procs(){ return (await rpc("ler_procedimentos", { p_limite: 5000 })).dados || []; },
     salvarLista: d => rpc("salvar_lista", { p_dados: d }),
     excluirLista: id => rpc("excluir_lista", { p_id: id }),
     salvarProc: d => rpc("salvar_procedimento", { p_dados: d }),
@@ -1611,26 +1611,76 @@ function vCirurgias(){
     ${aba === "proc" ? `<button class="btn pri" data-act="procNovo" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Novo procedimento</button>` : `<button class="btn pri" data-act="listaNova" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Nova lista</button>`}</div>${tabs}`;
   return head + (aba === "proc" ? vProcs() : vListas());
 }
+const colListas = () => [
+  ["nome","Lista","", l => l.nome],
+  ["criador","Criada por","", l => l.criado_por_nome || ""],
+  ["itens","Itens","r", l => itensDaLista(l.id).length],
+  ...(isAdmin() ? [["custo","Custo total","r hide-m", l => custoLista(itensDaLista(l.id)).t]] : []),
+  ["acao","","", null]
+];
 function vListas(){
-  const ls = S.listas.slice().sort((a, b) => coll.compare(a.nome, b.nome));
-  if(!ls.length) return `<div class="card"><div class="empty">Nenhuma lista criada ainda. Crie uma lista para cada tipo de cirurgia com os materiais que ela costuma usar.</div></div>`;
-  return `<div class="card"><div class="tbl-wrap"><table><thead><tr><th>Lista</th><th class="hide-m">Criada por</th><th class="r">Itens</th>${isAdmin() ? '<th class="r">Custo total</th>' : ""}<th></th></tr></thead><tbody>
+  if(!S.listas.length) return `<div class="card"><div class="empty">Nenhuma lista criada ainda. Crie uma lista para cada tipo de cirurgia com os materiais que ela costuma usar.</div></div>`;
+  return `<div class="toolbar"><label class="search">${ic("search",16)}<input id="lst_q" value="${esc(S.f.lq || "")}" placeholder="Buscar pelo nome da lista ou por quem criou" autocomplete="off"></label></div>
+  <div class="card"><div id="lista">${listaListas()}</div></div>`;
+}
+function listaListas(){
+  const ws = norm(S.f.lq || "").split(/\s+/).filter(Boolean);
+  const base = S.listas.filter(l => !ws.length || ws.every(w => norm([l.nome, l.descricao, l.criado_por_nome].join(" ")).includes(w))).sort((a, b) => coll.compare(a.nome, b.nome));
+  const ls = ordenarPor(base, colListas());
+  if(!ls.length) return `<div class="empty">Nenhuma lista encontrada.</div>`;
+  return `<div class="tbl-wrap"><table><thead><tr>${colListas().map(thOrd).join("")}</tr></thead><tbody>
     ${ls.map(l => { const its = itensDaLista(l.id); const c = custoLista(its);
-      return `<tr class="click" data-act="listaAbrir" data-id="${l.id}"><td><b>${esc(l.nome)}</b>${ehMinha(l) ? ' <span class="pill p-acc">minha</span>' : ""}<span class="sub">${esc(l.descricao || "")}</span></td><td class="hide-m">${esc(l.criado_por_nome || "—")}</td><td class="r num">${its.length}</td>
-      ${isAdmin() ? `<td class="r num"><b>${fBRL(c.t)}</b>${c.falta ? ' <span class="pill p-warn" title="Há itens sem custo cadastrado">parcial</span>' : ""}</td>` : ""}
+      return `<tr class="click" data-act="listaAbrir" data-id="${l.id}"><td><b>${esc(l.nome)}</b>${ehMinha(l) ? ' <span class="pill p-acc">minha</span>' : ""}<span class="sub">${esc(l.descricao || "")}</span></td><td>${esc(l.criado_por_nome || "—")}</td><td class="r num">${its.length}</td>
+      ${isAdmin() ? `<td class="r num hide-m"><b>${fBRL(c.t)}</b>${c.falta ? ' <span class="pill p-warn" title="Há itens sem custo cadastrado">parcial</span>' : ""}</td>` : ""}
       <td class="r" style="white-space:nowrap"><button class="btn sm" data-act="procDaLista" data-id="${l.id}" ${S.offline ? "disabled" : ""}>Usar em procedimento</button></td></tr>`; }).join("")}
-  </tbody></table></div></div>`;
+  </tbody></table></div>`;
+}
+const MESES_ABR = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const colProcs = () => [
+  ["data","Data","", p => String(p.data || "") + " " + String(p.hora_inicio || "")],
+  ["nome","Cirurgia/procedimento","", p => p.nome],
+  ["medicos","Médicos","hide-m", null],
+  ["horario","Horário","hide-m", null],
+  ["itens","Itens usados","r", p => p.itens.filter(x => x.usado).length],
+  ...(isAdmin() ? [["valor","Valor total","r hide-m", p => totaisProc({ itens: p.itens, extras: padExtras(p.extras) }).total]] : []),
+  ["situacao","Situação","", p => PST[p.status][1]],
+  ["criador","Responsáveis","", p => p.criado_por_nome || ""]
+];
+function periodoProcs(p){
+  const per = S.f.prper || "mes"; const d = String(p.data || "").slice(0, 10); if(per === "tudo") return true;
+  const hoje = new Date(), ym = (y, m) => y + "-" + String(m + 1).padStart(2, "0");
+  if(per === "mes") return d.slice(0, 7) === ym(hoje.getFullYear(), hoje.getMonth());
+  if(per === "mesant"){ const a = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1); return d.slice(0, 7) === ym(a.getFullYear(), a.getMonth()); }
+  if(per === "3m"){ const a = new Date(hoje.getFullYear(), hoje.getMonth() - 2, 1); return d >= ym(a.getFullYear(), a.getMonth()) + "-01"; }
+  if(per === "ano") return d.slice(0, 4) === String(hoje.getFullYear());
+  if(per.startsWith("m:")) return d.slice(0, 7) === per.slice(2);
+  return true;
 }
 function vProcs(){
-  const abertos = S.procs.filter(p => p.status === "aberto"), hist = S.procs.filter(p => p.status !== "aberto");
-  const custoProc = p => totaisProc({ itens: p.itens, extras: padExtras(p.extras) }).total;
+  const abertos = S.procs.filter(p => p.status === "aberto");
+  const meses = [...new Set(S.procs.filter(p => p.status !== "aberto").map(p => String(p.data || "").slice(0, 7)).filter(Boolean))].sort().reverse();
+  const per = S.f.prper || "mes";
+  const op = (v, t) => `<option value="${v}" ${per === v ? "selected" : ""}>${t}</option>`;
   return `${abertos.length ? `<div class="card"><div class="card-h"><h2>Em andamento</h2><span class="pill p-warn">${abertos.length}</span></div><div class="pad" style="display:grid;gap:10px">
     ${abertos.map(p => `<div class="picked"><div style="min-width:0"><b>${esc(p.nome)}</b><small>${fData(p.data)} · início ${hhmm(p.hora_inicio)}${p.medicos ? " · " + esc(p.medicos) : ""} · ${p.itens.filter(x => x.usado).length} de ${p.itens.length} itens checados<br>${quemProc(p, "<br>")}</small></div><span class="sp"></span><button class="btn pri sm" data-act="procAbrir" data-id="${p.id}">Continuar</button></div>`).join("")}</div></div>` : ""}
-  <div class="card"><div class="card-h"><h2>Histórico</h2></div>${hist.length ? `<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Procedimento</th><th class="hide-m">Médicos</th><th class="hide-m">Horário</th><th class="r">Itens usados</th>${isAdmin() ? '<th class="r hide-m">Valor total</th>' : ""}<th>Situação</th><th></th></tr></thead><tbody>
-    ${hist.map(p => `<tr class="click" data-act="procVer" data-id="${p.id}"><td class="num">${fData(p.data)}</td><td><b>${esc(p.nome)}</b>${isAdmin() && p.paciente_nome ? `<span class="sub">Pcte: ${esc(p.paciente_nome)}</span>` : ""}<span class="sub" style="line-height:1.5;white-space:normal;max-width:none">${quemProc(p, "<br>")}</span></td><td class="hide-m">${esc(p.medicos || "—")}</td><td class="hide-m num">${hhmm(p.hora_inicio)}–${hhmm(p.hora_fim)}</td><td class="r num">${p.itens.filter(x => x.usado).length}</td>
-      ${isAdmin() ? `<td class="r num hide-m">${fBRL(custoProc(p))}</td>` : ""}<td><span class="pill ${PST[p.status][0]}">${PST[p.status][1]}</span></td>
-      <td class="r">${p.status === "confirmado" && isAdmin() ? `<button class="btn sm" data-act="procVer" data-id="${p.id}">${ic("sheet",14)}Preparar documento</button>` : ""}</td></tr>`).join("")}
-  </tbody></table></div>` : `<div class="empty">Nenhum procedimento finalizado ainda.</div>`}</div>`;
+  <div class="card"><div class="card-h"><h2>Histórico</h2></div>
+    <div class="toolbar" style="padding:0 16px 12px;margin:0"><label class="search">${ic("search",16)}<input id="pr_q" value="${esc(S.f.prq || "")}" placeholder="Buscar por nome, data (ex.: 15/11) ou por quem criou" autocomplete="off"></label>
+      <select class="field" id="pr_per" aria-label="Período">${op("mes","Este mês")}${op("mesant","Mês passado")}${op("3m","Últimos 3 meses")}${op("ano","Este ano")}${op("tudo","Todos")}
+        ${meses.length ? `<optgroup label="Mês específico">${meses.map(m => op("m:" + m, MESES_ABR[Number(m.slice(5, 7)) - 1] + "/" + m.slice(0, 4))).join("")}</optgroup>` : ""}</select></div>
+    <div id="lista">${listaProcs()}</div></div>`;
+}
+function listaProcs(){
+  const ws = norm(S.f.prq || "").split(/\s+/).filter(Boolean);
+  const hist = S.procs.filter(p => p.status !== "aberto").filter(p => ws.length ? ws.every(w => norm([p.nome, fData(p.data), p.medicos, p.criado_por_nome, p.confirmado_por_nome, p.cancelado_por_nome, isAdmin() ? p.paciente_nome : "", PST[p.status][1]].join(" ")).includes(w)) : periodoProcs(p))
+    .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")) || String(b.hora_inicio || "").localeCompare(String(a.hora_inicio || "")));
+  const xs = ordenarPor(hist, colProcs());
+  const aviso = ws.length ? `<div class="muted" style="font-size:12.5px;padding:0 16px 8px">Buscando em todos os períodos · ${xs.length} encontrado(s)</div>` : `<div class="muted" style="font-size:12.5px;padding:0 16px 8px">${xs.length} cirurgia(s)/procedimento(s) no período</div>`;
+  if(!xs.length) return aviso + `<div class="empty">${ws.length ? "Nenhuma cirurgia/procedimento encontrado." : "Nenhuma cirurgia/procedimento finalizado neste período. Escolha outro período ou use a busca."}</div>`;
+  return aviso + `<div class="tbl-wrap"><table><thead><tr>${colProcs().map(thOrd).join("")}</tr></thead><tbody>
+    ${xs.map(p => `<tr class="click" data-act="procVer" data-id="${p.id}"><td class="num" style="white-space:nowrap">${fData(p.data)}</td><td><b>${esc(p.nome)}</b>${isAdmin() && p.paciente_nome ? `<span class="sub">Pcte: ${esc(p.paciente_nome)}</span>` : ""}</td><td class="hide-m">${esc(p.medicos || "—")}</td><td class="hide-m num" style="white-space:nowrap">${hhmm(p.hora_inicio)}–${hhmm(p.hora_fim)}</td><td class="r num">${p.itens.filter(x => x.usado).length}</td>
+      ${isAdmin() ? `<td class="r num hide-m">${fBRL(totaisProc({ itens: p.itens, extras: padExtras(p.extras) }).total)}</td>` : ""}<td><span class="pill ${PST[p.status][0]}">${PST[p.status][1]}</span></td>
+      <td style="font-size:12px;color:var(--muted);line-height:1.5;min-width:190px">${quemProc(p, "<br>")}</td></tr>`).join("")}
+  </tbody></table></div>`;
 }
 
 /* ---- editor de lista padrão ---- */
@@ -1802,13 +1852,13 @@ function renderProc(manter){
     corpo = `<div class="row3"><label class="f">Data<input type="date" id="pr_data" value="${esc(P.data)}"></label><label class="f">Início<input type="time" id="pr_hora_inicio" value="${esc(P.hora_inicio)}"></label><label class="f">Término<input type="time" id="pr_hora_fim" value="${esc(P.hora_fim || horaAgora())}"></label></div>
       <div class="dl"><div><small>Procedimento</small><b>${esc(P.nome || "—")}</b></div><div><small>Médico(s)</small><b>${esc(P.medicos || "—")}</b></div><div><small>Anestesista(s)</small><b>${esc(P.anestesistas || "—")}</b></div></div>
       <div class="card-h" style="padding:6px 0 0"><h2>Materiais usados</h2></div>
-      <div class="tbl-wrap" style="border:1px solid var(--line);border-radius:12px"><table><thead><tr><th>Material</th><th style="min-width:210px">Lote usado</th><th class="r">Qtd.</th>${adm ? '<th class="r hide-m">Valor</th>' : ""}</tr></thead><tbody>
+      <div class="tbl-wrap" style="border:1px solid var(--line);border-radius:12px"><table><thead><tr><th>Material</th><th class="r">Qtd.</th><th style="min-width:210px">Lote usado</th>${adm ? '<th class="r hide-m">Valor</th>' : ""}</tr></thead><tbody>
       ${linhas.map(({ x, k, pv }) => { const ls = lotesDoItem(x.item_id); const vu = valorItemProc(x);
         return `<tr><td><b>${esc(nomeItem(x.item_id))}</b><span class="sub">${esc(codItem(x.item_id))}</span></td>
+        <td class="r num" style="white-space:nowrap"><b>${fNum(x.quantidade)}</b> <span class="muted">${esc(low((D.idx[x.item_id] || {}).unidade))}</span></td>
         <td><select class="field" style="width:100%" data-prl="${k}"><option value="">Automático: vence primeiro${!x.lote_id && pv.lotes.length ? ` (${esc(pv.lotes.map(l => l.lote || "s/n").join(" + "))})` : ""}</option>
           ${ls.map(l => { const venc = l.validade && diasAte(l.validade) < 0; return `<option value="${l.id}" ${x.lote_id === l.id ? "selected" : ""}>Lote ${esc(l.lote || "s/n")} · val. ${fData(l.validade)} · ${fNum(l.quantidade)} em estoque${venc ? " · VENCIDO" : ""}</option>`; }).join("")}</select>
-          ${pv.falta > 0 ? `<br><span class="pill p-crit">${pv.escolhido ? `este lote só tem ${fNum(pv.lotes[0] ? pv.lotes[0].quantidade : 0)}` : `faltam ${fNum(pv.falta)} em estoque`}</span>` : ""}${pv.vencido ? ' <span class="pill p-warn">lote vencido</span>' : ""}</td>
-        <td class="r num"><b>${fNum(x.quantidade)}</b> <span class="muted">${esc(low((D.idx[x.item_id] || {}).unidade))}</span></td>${adm ? `<td class="r num hide-m">${vu != null ? fBRL(vu * Number(x.quantidade)) : "—"}</td>` : ""}</tr>`; }).join("") || `<tr><td colspan="4"><div class="empty">Nenhum item marcado como usado.</div></td></tr>`}</tbody></table></div>
+          ${pv.falta > 0 ? `<br><span class="pill p-crit">${pv.escolhido ? `este lote só tem ${fNum(pv.lotes[0] ? pv.lotes[0].quantidade : 0)}` : `faltam ${fNum(pv.falta)} em estoque`}</span>` : ""}${pv.vencido ? ' <span class="pill p-warn">lote vencido</span>' : ""}</td>${adm ? `<td class="r num hide-m">${vu != null ? fBRL(vu * Number(x.quantidade)) : "—"}</td>` : ""}</tr>`; }).join("") || `<tr><td colspan="4"><div class="empty">Nenhum item marcado como usado.</div></td></tr>`}</tbody></table></div>
       ${P.itens.length > usadosK.length ? `<p class="muted" style="margin:0">${P.itens.length - usadosK.length} ${P.itens.length - usadosK.length === 1 ? "item da lista não foi marcado e não sairá" : "itens da lista não foram marcados e não sairão"} do estoque.</p>` : ""}
       ${extrasHTML(P, true)}
       ${faltas.length ? `<div class="note crit">Há itens sem saldo suficiente no lote escolhido ou no estoque. Ajuste antes de confirmar.</div>` : `<div class="note info">Se nada for escolhido, a saída usa o lote que vence primeiro. Depois de confirmado, os materiais não podem mais ser alterados.</div>`}
@@ -2279,7 +2329,7 @@ async function entrar(){
    Renderização e eventos
    ===================================================================== */
 const VIEWS = { hoje: vHoje, itens: vItens, cirurgias: vCirurgias, mais: vMais, movimentacoes: vMovs, validades: vValidades, compras: vCompras, backup: vBackup, auditoria: vAuditoria, usuarios: vUsuarios };
-const PARTS = { itens: listaItens, movimentacoes: listaMovs, auditoria: listaAud };
+const PARTS = { itens: listaItens, movimentacoes: listaMovs, auditoria: listaAud, cirurgias: () => (S.f.aba === "proc" ? listaProcs() : listaListas()) };
 /* ---- tamanho da interface: escolha de cada usuário, guardada neste aparelho ---- */
 const TAMANHOS = [[0.75, "Mínimo"], [0.8, "Bem pequeno"], [0.85, "Pequeno"], [0.9, "Padrão"], [1, "Médio"], [1.1, "Grande"], [1.2, "Muito grande"]];
 const chaveTam = () => "estoque_tamanho_" + (S.sessao && S.sessao.id ? S.sessao.id : "login");
@@ -2318,7 +2368,7 @@ const ACT = {
   toggleGrp: () => { S.f.grp = S.f.grp === false; render(); },
   grpRow: (d) => { const k = "it" + d.k; GEXP.has(k) ? GEXP.delete(k) : GEXP.add(k); const el = $("#lista"); if(el) el.innerHTML = listaItens(); },
   sugCod: () => { $("#e_codigo").value = sugerirCodigo($("#e_nome").value, $("#e_categoria").value); infoCodigo(); },
-  cirAba: (d) => { S.f.aba = d.v; render(); },
+  cirAba: (d) => { S.f.aba = d.v; S.f.ord = null; render(); },
   listaNova: () => abrirLista(null), listaAbrir: (d) => abrirLista(d.id), listaDup: (d) => { fechar(); abrirLista(d.id, true); },
   leAdd: (d) => { leCampos(); if(!LE.itens.some(x => x.item_id === d.id)) LE.itens.push({ item_id: d.id, quantidade: 1 }); LE.busca = ""; renderLista(true); },
   leDel: (d) => { leCampos(); LE.itens.splice(Number(d.k), 1); renderLista(true); },
@@ -2403,6 +2453,9 @@ document.addEventListener("input", e => {
     if(nfCampo(inp)) renderNF(true); return; }
   if(t.dataset.nf !== undefined && NF){ if(nfCampo(t)) renderNF(true); return; }
   if(t.dataset.f){ S.f[t.dataset.f] = t.value; const el = $("#lista"); if(el && PARTS[S.rota]) el.innerHTML = PARTS[S.rota](); return; }
+  if(t.id === "lst_q"){ S.f.lq = t.value; const el = $("#lista"); if(el) el.innerHTML = listaListas(); return; }
+  if(t.id === "pr_q"){ S.f.prq = t.value; const el = $("#lista"); if(el) el.innerHTML = listaProcs(); return; }
+  if(t.id === "pr_per"){ S.f.prper = t.value; const el = $("#lista"); if(el) el.innerHTML = listaProcs(); return; }
   if(t.id === "tam_range"){ mudarTamanho(0, TAMANHOS[Number(t.value)][0]); const r = $("#tam_range"); if(r) r.focus(); return; }
   if(t.id === "m_busca" && M){ M.busca = t.value; $("#m_plist").innerHTML = resBusca("m", t.value); return; }
   if(t.id === "gsearch"){ const box = $("#gres"); const ws = norm(t.value).split(/\s+/).filter(Boolean); if(!ws.length){ box.innerHTML = ""; return; }
