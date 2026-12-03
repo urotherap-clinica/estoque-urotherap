@@ -67,14 +67,16 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .duty b{font-size:13px}
 .me{display:flex;align-items:center;gap:10px;padding:4px 6px}
 .me b{display:block;font-size:13px}.me small{color:var(--muted);font-size:11.5px}
-.me button{margin-left:auto}
+.me button,.me a.iconbtn{flex:none;width:30px;height:30px;padding:0;display:grid;place-items:center}
+.me > div{min-width:0;flex:1}.me > div b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me .iconbtn:first-of-type{margin-left:auto}
 
 .main{min-width:0;display:flex;flex-direction:column}
 .top{display:flex;align-items:center;gap:12px;padding:14px 28px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 .search{flex:1;max-width:380px;display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:0 12px;color:var(--muted);position:relative}
 .search input{border:0;background:none;outline:none;padding:10px 0;width:100%;color:var(--ink)}
 .search kbd{font:600 11px var(--font);background:#fff;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
-.sresults{position:absolute;top:calc(100% + 6px);left:0;width:min(640px, calc(100vw / var(--z, 1) - 300px));min-width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:40;max-height:min(70vh, 560px);overflow:auto}
+.sresults{position:absolute;top:calc(100% + 6px);left:0;width:min(640px, 60vw);min-width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:40;max-height:min(70vh, 560px);overflow:auto}
 .sres-h{font-size:11.5px;color:var(--muted);padding:4px 10px 6px}
 .sresults button{color:var(--ink)}
 .sresults .gcod{max-width:38%}
@@ -174,8 +176,12 @@ td.r,th.r{text-align:right}
 .muted{color:var(--muted)}
 
 /* ---------- Modal ---------- */
-.ov{position:fixed;top:0;left:0;width:calc(100vw / var(--z, 1));height:calc(100vh / var(--z, 1));height:calc(100dvh / var(--z, 1));background:rgba(31,42,68,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
-.modal{background:#fff;border-radius:18px;width:min(560px,100%);max-height:calc(100% - 20px);overflow:auto;box-shadow:0 20px 60px rgba(31,42,68,.25)}
+.ov{position:fixed;inset:0;background:rgba(31,42,68,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal{background:#fff;border-radius:18px;width:min(560px,100%);max-width:100%;max-height:calc(100% - 20px);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(31,42,68,.25)}
+.modal > .m-h,.modal > .m-f{flex:none}
+.modal > .m-b{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
+.modal > .m-b > *{flex-shrink:0;min-width:0;max-width:100%}
+.m-b .plist .gbtn > span,.m-b .plist .gopt > span,.m-b .picked > div{min-width:0;overflow-wrap:anywhere}
 .modal.wide{width:min(860px,100%)}
 .modal.alta{height:min(820px, calc(100% - 20px));display:flex;flex-direction:column}
 .modal.alta .m-b{flex:1;overflow:auto}
@@ -301,7 +307,8 @@ tr.sub-row td{font-size:13px}tr.sub-row td:first-child{padding-left:28px}
   .modal.alta{height:96%;max-height:96%}
   .hide-m{display:none}
   input:not([type=checkbox]):not([type=radio]),select,textarea,.field{font-size:16px!important}
-  .sresults{position:fixed;top:calc(var(--topo, 70px) + 6px);left:8px;right:8px;width:auto;min-width:0;max-height:calc(100dvh / var(--z, 1) - var(--topo, 70px) - 110px)}
+  .search{position:static}
+  .sresults{position:absolute;top:calc(100% + 4px);left:8px;right:8px;width:auto;min-width:0;max-height:68vh}
   .m-f{flex-wrap:wrap;gap:8px;padding:12px 14px calc(14px + env(safe-area-inset-bottom))}
   .m-f .btn{flex:1 1 calc(50% - 4px);justify-content:center;margin-right:0!important;min-width:0}
 }
@@ -590,7 +597,7 @@ const API = ONLINE ? (() => {
         db.movs.unshift({ id: db.seq++, item_id: pi.item_id, lote_id: l.id, tipo: "entrada", quantidade: Number(e.quantidade), saldo_lote: l.quantidade, motivo: "Estorno: removido do procedimento " + p.nome + " · " + fData(p.data), paciente: null, usuario_id: u.id, usuario_nome: u.nome, origem: "procedimento", criado_em: new Date().toISOString() }); });
       p.itens.splice(k, 1); salvar(); return { ok: true }; },
     async salvarConfig(chave, valor){ quem(true); if(chave !== "margem_cobranca" || !/^\d{1,3}([.,]\d{1,2})?$/.test(String(valor))) throw new Error("Informe a margem em %, por exemplo 15."); db.config[chave] = String(valor).replace(",", "."); salvar(); return { ok: true }; },
-    async cancelarProc(id){ quem(false); const p = db.procs.find(x => x.id === id); if(!p || p.status !== "aberto") throw new Error("Só procedimentos em andamento podem ser cancelados."); p.status = "cancelado"; salvar(); return { ok: true }; },
+    async cancelarProc(id){ quem(false); const p = db.procs.find(x => x.id === id); if(!p || p.status !== "aberto") throw new Error("Só procedimentos em andamento podem ser cancelados."); p.status = "cancelado"; p.cancelado_por_nome = S.sessao && S.sessao.nome; p.cancelado_em = new Date().toISOString(); salvar(); return { ok: true }; },
     async todasMovs(){ return db.movs; },
     async entrar(id, pin){ const u = db.usuarios.find(x => x.id === id); if(!u || !u.ativo) throw new Error("Usuário inválido ou inativo."); if(u.pin !== pin) throw new Error("PIN incorreto."); return pub(u); },
     async movimentar(d){
@@ -1588,11 +1595,18 @@ const codItem = id => (D.idx[id] || {}).codigo || "";
 const ehMinha = l => S.sessao && l.criado_por === S.sessao.id;
 const horaAgora = () => new Date().toTimeString().slice(0, 5);
 const hhmm = t => t ? String(t).slice(0, 5) : "—";
+function quemProc(p, sep){
+  const n = x => `<span style="font-weight:600;color:var(--ink)">${esc(x)}</span>`;
+  const r = [`Criado por ${n(p.criado_por_nome || "—")}${p.criado_em ? " em " + fDH(p.criado_em) : ""}`];
+  if(p.status === "confirmado") r.push(`Finalizado por ${n(p.confirmado_por_nome || "—")}${p.confirmado_em ? " em " + fDH(p.confirmado_em) : ""}`);
+  if(p.status === "cancelado") r.push(`Cancelado por ${n(p.cancelado_por_nome || "não registrado")}${p.cancelado_em ? " em " + fDH(p.cancelado_em) : ""}`);
+  return r.join(sep || " · ");
+}
 const PST = { aberto: ["p-warn","Em andamento"], confirmado: ["p-ok","Confirmado"], cancelado: ["p-mute","Cancelado"] };
 
 function vCirurgias(){
   const aba = S.f.aba || "listas";
-  const tabs = `<div class="seg" style="grid-template-columns:repeat(2,1fr);max-width:420px"><button data-act="cirAba" data-v="listas" class="${aba === "listas" ? "on" : ""}">Listas padrão</button><button data-act="cirAba" data-v="proc" class="${aba === "proc" ? "on" : ""}">Procedimentos</button></div>`;
+  const tabs = `<div class="seg" style="grid-template-columns:repeat(2,1fr);max-width:420px"><button data-act="cirAba" data-v="listas" class="${aba === "listas" ? "on" : ""}">Listas padrão</button><button data-act="cirAba" data-v="proc" class="${aba === "proc" ? "on" : ""}">Cirurgias/Procedimentos</button></div>`;
   const head = `${banners()}<div class="head"><div><h1>Cirurgias e procedimentos</h1><p>Listas padrão de materiais por cirurgia e o registro do que foi realmente usado em cada procedimento.</p></div><div class="sp"></div>
     ${aba === "proc" ? `<button class="btn pri" data-act="procNovo" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Novo procedimento</button>` : `<button class="btn pri" data-act="listaNova" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Nova lista</button>`}</div>${tabs}`;
   return head + (aba === "proc" ? vProcs() : vListas());
@@ -1611,9 +1625,9 @@ function vProcs(){
   const abertos = S.procs.filter(p => p.status === "aberto"), hist = S.procs.filter(p => p.status !== "aberto");
   const custoProc = p => totaisProc({ itens: p.itens, extras: padExtras(p.extras) }).total;
   return `${abertos.length ? `<div class="card"><div class="card-h"><h2>Em andamento</h2><span class="pill p-warn">${abertos.length}</span></div><div class="pad" style="display:grid;gap:10px">
-    ${abertos.map(p => `<div class="picked"><div style="min-width:0"><b>${esc(p.nome)}</b><small>${fData(p.data)} · início ${hhmm(p.hora_inicio)}${p.medicos ? " · " + esc(p.medicos) : ""} · ${p.itens.filter(x => x.usado).length} de ${p.itens.length} itens checados</small></div><span class="sp"></span><button class="btn pri sm" data-act="procAbrir" data-id="${p.id}">Continuar</button></div>`).join("")}</div></div>` : ""}
+    ${abertos.map(p => `<div class="picked"><div style="min-width:0"><b>${esc(p.nome)}</b><small>${fData(p.data)} · início ${hhmm(p.hora_inicio)}${p.medicos ? " · " + esc(p.medicos) : ""} · ${p.itens.filter(x => x.usado).length} de ${p.itens.length} itens checados<br>${quemProc(p, "<br>")}</small></div><span class="sp"></span><button class="btn pri sm" data-act="procAbrir" data-id="${p.id}">Continuar</button></div>`).join("")}</div></div>` : ""}
   <div class="card"><div class="card-h"><h2>Histórico</h2></div>${hist.length ? `<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Procedimento</th><th class="hide-m">Médicos</th><th class="hide-m">Horário</th><th class="r">Itens usados</th>${isAdmin() ? '<th class="r hide-m">Valor total</th>' : ""}<th>Situação</th><th></th></tr></thead><tbody>
-    ${hist.map(p => `<tr class="click" data-act="procVer" data-id="${p.id}"><td class="num">${fData(p.data)}</td><td><b>${esc(p.nome)}</b>${isAdmin() && p.paciente_nome ? `<span class="sub">Pcte: ${esc(p.paciente_nome)}</span>` : ""}</td><td class="hide-m">${esc(p.medicos || "—")}</td><td class="hide-m num">${hhmm(p.hora_inicio)}–${hhmm(p.hora_fim)}</td><td class="r num">${p.itens.filter(x => x.usado).length}</td>
+    ${hist.map(p => `<tr class="click" data-act="procVer" data-id="${p.id}"><td class="num">${fData(p.data)}</td><td><b>${esc(p.nome)}</b>${isAdmin() && p.paciente_nome ? `<span class="sub">Pcte: ${esc(p.paciente_nome)}</span>` : ""}<span class="sub" style="line-height:1.5;white-space:normal;max-width:none">${quemProc(p, "<br>")}</span></td><td class="hide-m">${esc(p.medicos || "—")}</td><td class="hide-m num">${hhmm(p.hora_inicio)}–${hhmm(p.hora_fim)}</td><td class="r num">${p.itens.filter(x => x.usado).length}</td>
       ${isAdmin() ? `<td class="r num hide-m">${fBRL(custoProc(p))}</td>` : ""}<td><span class="pill ${PST[p.status][0]}">${PST[p.status][1]}</span></td>
       <td class="r">${p.status === "confirmado" && isAdmin() ? `<button class="btn sm" data-act="procVer" data-id="${p.id}">${ic("sheet",14)}Preparar documento</button>` : ""}</td></tr>`).join("")}
   </tbody></table></div>` : `<div class="empty">Nenhum procedimento finalizado ainda.</div>`}</div>`;
@@ -1706,7 +1720,7 @@ function abrirProc(id){
   PR = { id: p.id, lista_id: p.lista_id || "", nome: p.nome, codigo_procedimento: p.codigo_procedimento || "", medicos: p.medicos || "", anestesistas: p.anestesistas || "", data: String(p.data).slice(0, 10),
     hora_inicio: hhmm(p.hora_inicio).replace("—", ""), hora_fim: hhmm(p.hora_fim).replace("—", ""), observacoes: p.observacoes || "",
     itens: p.itens.map(x => ({ pid: x.id, item_id: x.item_id, quantidade: x.quantidade, usado: x.usado, da_lista: x.da_lista, lote_id: x.lote_id || "", lotes_usados: x.lotes_usados, valor_unit: x.valor_unit })),
-    extras: padExtras(p.extras), busca: "", etapa: p.status === "aberto" ? "edit" : "ver", status: p.status, confirmado_por_nome: p.confirmado_por_nome, confirmado_em: p.confirmado_em,
+    extras: padExtras(p.extras), busca: "", etapa: p.status === "aberto" ? "edit" : "ver", status: p.status, confirmado_por_nome: p.confirmado_por_nome, confirmado_em: p.confirmado_em, criado_por_nome: p.criado_por_nome, criado_em: p.criado_em, cancelado_por_nome: p.cancelado_por_nome, cancelado_em: p.cancelado_em,
     paciente_nome: p.paciente_nome || "", paciente_cpf: p.paciente_cpf || "", paciente_convenio: p.paciente_convenio || "", paciente_carteirinha: p.paciente_carteirinha || "", novo: null };
   renderProc();
 }
@@ -1752,7 +1766,7 @@ function renderProc(manter){
   const info = `<div class="dl"><div><small>Procedimento</small><b>${esc(P.nome || "—")}${P.codigo_procedimento ? ` <span class="muted">(${esc(P.codigo_procedimento)})</span>` : ""}</b></div><div><small>Data</small><b>${fData(P.data)}</b></div><div><small>Horário</small><b>${hhmm(P.hora_inicio)} – ${hhmm(P.hora_fim)}</b></div><div><small>Médico(s)</small><b>${esc(P.medicos || "—")}</b></div><div><small>Anestesista(s)</small><b>${esc(P.anestesistas || "—")}</b></div><div><small>Situação</small><b>${PST[P.status][1]}</b></div></div>`;
   let corpo, rodape, titulo, sub;
   if(ver && adm && P.status === "confirmado"){
-    titulo = "Preparar documento"; sub = `Confirmado por ${esc(P.confirmado_por_nome || "—")} em ${fDH(P.confirmado_em)}. Ajuste o que precisar antes de imprimir.`;
+    titulo = "Preparar documento"; sub = `${quemProc(P)}. Ajuste o que precisar antes de imprimir.`;
     const n = P.novo; const ni = n ? D.idx[n.item_id] || {} : null;
     corpo = `<div class="row2"><label class="f">Nome do procedimento<input id="pr_nome" value="${esc(P.nome)}"></label><label class="f">Código do procedimento (TUSS/CBHPM)<input id="pr_codigo_procedimento" value="${esc(P.codigo_procedimento)}" inputmode="numeric"></label></div>
       <div class="row2"><label class="f">Médico(s) <span class="muted" style="font-weight:400">(nome e CRM)</span><input id="pr_medicos" value="${esc(P.medicos)}"></label><label class="f">Anestesista(s) <span class="muted" style="font-weight:400">(nome e CRM)</span><input id="pr_anestesistas" value="${esc(P.anestesistas)}"></label></div>
@@ -1775,7 +1789,7 @@ function renderProc(manter){
       <div class="err" id="pr_err" role="alert"></div>`;
     rodape = `<button class="btn" data-act="fechar" style="margin-right:auto">Fechar</button><button class="btn" data-act="procSalvarAdmin">${ic("check",16,2.2)}Salvar</button><button class="btn pri" data-act="procDocumento" data-id="${P.id}">${ic("sheet",16)}Salvar e abrir documento (PDF)</button>`;
   } else if(ver){
-    titulo = "Procedimento"; sub = P.status === "confirmado" ? `Confirmado por ${esc(P.confirmado_por_nome || "—")} em ${fDH(P.confirmado_em)}` : "Procedimento cancelado";
+    titulo = "Procedimento"; sub = (P.status === "cancelado" ? "Procedimento cancelado · " : "") + quemProc(P);
     corpo = info + `<div class="tbl-wrap" style="border:1px solid var(--line);border-radius:12px"><table><thead><tr><th>Material</th><th>Lote(s)</th><th class="r">Qtd.</th></tr></thead><tbody>
       ${usadosK.map(({ x }) => `<tr><td><b>${esc(nomeItem(x.item_id))}</b><span class="sub">${esc(codItem(x.item_id))}</span></td><td>${(x.lotes_usados || []).map(l => `${esc(l.lote || "s/n")} <span class="muted">(val. ${fData(l.validade)}${(x.lotes_usados || []).length > 1 ? ", " + fNum(l.quantidade) : ""})</span>`).join("<br>") || "—"}</td><td class="r num"><b>${fNum(x.quantidade)}</b></td></tr>`).join("") || `<tr><td colspan="3"><div class="empty">Nenhum item usado.</div></td></tr>`}</tbody></table></div>
       ${P.extras.some(e => String(e.descricao).trim()) ? `<div class="note info">Taxas e outros: ${P.extras.filter(e => String(e.descricao).trim()).map(e => esc(e.descricao) + " (" + fNum(e.quantidade) + ")").join(", ")}</div>` : ""}
@@ -1801,7 +1815,7 @@ function renderProc(manter){
       <div class="err" id="pr_err" role="alert"></div>`;
     rodape = `<button class="btn" data-act="prEtapa" data-v="edit" style="margin-right:auto">${ic("back",16)}Voltar e ajustar</button><button class="btn pri" data-act="procConfirmar" ${!usadosK.length || faltas.length ? "disabled" : ""}>${ic("check",16,2.2)}Confirmar e dar saída</button>`;
   } else {
-    titulo = P.id ? "Procedimento em andamento" : "Novo procedimento"; sub = "Marque cada item conforme for usado. Tudo é salvo neste procedimento até a confirmação final.";
+    titulo = P.id ? "Procedimento em andamento" : "Novo procedimento"; sub = (P.id && P.criado_por_nome ? quemProc(P) + ". " : "") + "Marque cada item conforme for usado. Tudo é salvo neste procedimento até a confirmação final.";
     const marcados = P.itens.filter(x => x.usado).length;
     corpo = `<label class="f">Lista padrão<select id="pr_lista"><option value="">Sem lista (adicionar itens manualmente)</option>${S.listas.slice().sort((a,b) => coll.compare(a.nome, b.nome)).map(l => `<option value="${l.id}" ${P.lista_id === l.id ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></label>
       <div class="row2"><label class="f">Nome do procedimento<input id="pr_nome" value="${esc(P.nome)}" placeholder="Ex.: Cistoscopia diagnóstica"></label><label class="f">Código do procedimento <span class="muted" style="font-weight:400">(TUSS/CBHPM, opcional)</span><input id="pr_codigo_procedimento" value="${esc(P.codigo_procedimento)}" inputmode="numeric"></label></div>
@@ -2394,8 +2408,7 @@ document.addEventListener("input", e => {
   if(t.id === "gsearch"){ const box = $("#gres"); const ws = norm(t.value).split(/\s+/).filter(Boolean); if(!ws.length){ box.innerHTML = ""; return; }
     const xs = D.itens.filter(x => { const h = norm([x.nome, x.descricao, x.cod_fornecedor, x.codigo, x.fornecedor, ...x.lotes.map(l => l.lote)].join(" ")); return ws.every(w => h.includes(w)); })
       .sort((a, b) => String(a.codigo || a.nome).localeCompare(String(b.codigo || b.nome), "pt") || String(a.prox || "9999").localeCompare(String(b.prox || "9999"))).slice(0, 20);
-    const topo = (t.closest(".top") || t).getBoundingClientRect().bottom;
-    box.innerHTML = `<div class="sresults" style="--topo:${Math.round(topo)}px"><div class="sres-h">${xs.length ? xs.length + (xs.length === 20 ? "+" : "") + " resultado(s) · toque para abrir" : ""}</div>${xs.map(x => `<button data-item="${x.id}">${x.codigo ? `<span class="gcod">${esc(x.codigo)}</span>` : av(x.categoria, 28)}<span style="min-width:0;flex:1"><b>${esc(x.nome)}</b><br><small class="muted">Saldo: <b>${fNum(x.saldo)} ${esc(low(x.unidade))}</b> · ${esc(x.fornecedor || "sem fornecedor")}${x.local ? " · " + esc(x.local) : ""}</small></span>${x.prox ? pillValidade(x.prox) : ""}</button>`).join("") || `<div class="empty">Nada encontrado.</div>`}</div>`; }
+    box.innerHTML = `<div class="sresults"><div class="sres-h">${xs.length ? xs.length + (xs.length === 20 ? "+" : "") + " resultado(s) · toque para abrir" : ""}</div>${xs.map(x => `<button data-item="${x.id}">${x.codigo ? `<span class="gcod">${esc(x.codigo)}</span>` : av(x.categoria, 28)}<span style="min-width:0;flex:1"><b>${esc(x.nome)}</b><br><small class="muted">Saldo: <b>${fNum(x.saldo)} ${esc(low(x.unidade))}</b> · ${esc(x.fornecedor || "sem fornecedor")}${x.local ? " · " + esc(x.local) : ""}</small></span>${x.prox ? pillValidade(x.prox) : ""}</button>`).join("") || `<div class="empty">Nada encontrado.</div>`}</div>`; }
 });
 document.addEventListener("change", e => { const t = e.target; if(t.dataset && t.dataset.carimbo && t.files && t.files[0]){ enviarCarimbo(t.dataset.carimbo, t.files[0]); t.value = ""; } });
 document.addEventListener("keydown", e => {
