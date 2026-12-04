@@ -274,8 +274,13 @@ tr.sub-row td{font-size:13px}tr.sub-row td:first-child{padding-left:28px}
 .pad-grid button.go:disabled{opacity:.6}
 
 /* ---------- busca agrupada por código ---------- */
-.plist .gbtn,.plist .gopt{display:flex;align-items:center;gap:10px;width:100%;text-align:left}
-.gcod{flex:none;font:700 12.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent);background:var(--accent-soft);border:1px solid #D5DCEC;border-radius:8px;padding:6px 8px;max-width:46%;white-space:normal;word-break:break-word}
+.plist .gbtn,.plist .gopt{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;text-align:left}
+.g-top{display:flex;align-items:center;gap:8px;min-width:0}
+.g-top .gcod{margin-right:auto}
+.g-top .pill{flex:none;white-space:nowrap}
+.g-top .g-nome{margin-right:auto;min-width:0}
+.g-nome{font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.gcod{flex:none;font:700 12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent);background:var(--accent-soft);border:1px solid #D5DCEC;border-radius:7px;padding:4px 7px;max-width:70%;white-space:normal;word-break:break-word}
 .plist .gbtn.on{background:var(--accent-soft)}
 .gseta{flex:none;color:var(--muted);font-size:14px;margin-left:4px}
 .gsub{margin:0 0 6px 18px;border-left:3px solid var(--gold);padding-left:6px}
@@ -1706,12 +1711,15 @@ const porValidade = xs => xs.slice().sort((a, b) => (b.saldo > 0) - (a.saldo > 0
 function resGrupos(prefixo, q){
   const act = prefixo === "m" ? "mItem" : prefixo + "Add"; const comLote = prefixo === "m";
   const gs = buscaGrupos(q, comLote);
-  const opc = (i, primeiro) => `<button class="gopt" data-act="${act}" data-id="${i.id}"><span><b>${esc(i.nome)}</b>${primeiro ? ' <span class="pill p-ok">vence primeiro</span>' : ""}<br><small class="muted">${esc(i.fornecedor || "sem fornecedor")} · ${fNum(i.saldo)} ${esc(low(i.unidade))}${i.comSaldo.length ? " · " + i.comSaldo.slice(0, 3).map(l => "lote " + esc(l.lote || "s/n") + " (" + fNum(l.quantidade) + ")").join(", ") : ""}</small></span><span class="sp"></span>${i.prox ? pillValidade(i.prox) : '<span class="muted" style="font-size:12px">sem validade</span>'}</button>`;
+  const opc = (i, primeiro) => `<button class="gopt" data-act="${act}" data-id="${i.id}"><span class="g-top"><b class="g-nome">${esc(i.nome)}</b>${i.prox ? pillValidade(i.prox) : '<span class="muted" style="font-size:12px;white-space:nowrap">sem validade</span>'}</span>
+    ${primeiro ? '<span><span class="pill p-ok">vence primeiro</span></span>' : ""}<small class="muted">${esc(i.fornecedor || "sem fornecedor")} · <b>${fNum(i.saldo)} ${esc(low(i.unidade))}</b>${i.comSaldo.length ? " · " + i.comSaldo.slice(0, 3).map(l => "lote " + esc(l.lote || "s/n") + " (" + fNum(l.quantidade) + ")").join(", ") : ""}</small></button>`;
   return gs.map(g => { const multi = g.itens.length > 1, aberto = GEXP.has(prefixo + g.key), u = g.itens[0];
-    const cab = `<span class="gcod">${esc(g.codigo || "sem código")}</span><span><b>${esc(multi ? (g.itens.find(i => i.saldo > 0) || u).nome : u.nome)}</b><br><small class="muted">Total: <b>${fNum(g.saldo)} ${esc(low(u.unidade))}</b>${multi ? ` · ${g.itens.length} opções (fornecedores/lotes)` : u.fornecedor ? " · " + esc(u.fornecedor) : ""}</small></span><span class="sp"></span>${g.prox ? pillValidade(g.prox) : ""}`;
-    if(!multi) return `<button class="gbtn" data-act="${act}" data-id="${u.id}">${cab}</button>`;
+    const cab = (seta) => `<span class="g-top"><span class="gcod">${esc(g.codigo || "sem código")}</span>${g.prox ? pillValidade(g.prox) : ""}${seta || ""}</span>
+      <b class="g-nome">${esc(multi ? (g.itens.find(i => i.saldo > 0) || u).nome : u.nome)}</b>
+      <small class="muted">Total: <b>${fNum(g.saldo)} ${esc(low(u.unidade))}</b>${multi ? ` · <span style="color:var(--accent);font-weight:600">${g.itens.length} opções ${aberto ? "▴" : "▾"}</span>` : u.fornecedor ? " · " + esc(u.fornecedor) : ""}</small>`;
+    if(!multi) return `<button class="gbtn" data-act="${act}" data-id="${u.id}">${cab()}</button>`;
     const ops = porValidade(g.itens); const prim = ops.find(i => i.saldo > 0 && i.prox);
-    return `<button class="gbtn ${aberto ? "on" : ""}" data-act="gExp" data-k="${esc(g.key)}" data-p="${prefixo}">${cab}<span class="gseta">${aberto ? "▴" : "▾"}</span></button>${aberto ? `<div class="gsub">${ops.map(i => opc(i, i === prim)).join("")}</div>` : ""}`;
+    return `<button class="gbtn ${aberto ? "on" : ""}" data-act="gExp" data-k="${esc(g.key)}" data-p="${prefixo}">${cab()}</button>${aberto ? `<div class="gsub">${ops.map(i => opc(i, i === prim)).join("")}</div>` : ""}`;
   }).join("") || `<div class="empty">Nenhum item encontrado.</div>`;
 }
 function atualizarBusca(prefixo){
