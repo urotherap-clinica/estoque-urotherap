@@ -100,6 +100,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .banner.off{background:var(--warn-soft);color:#8A5A08}
 .banner.warn{background:var(--warn-soft);color:#8A5A08}
 .head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.acoes{display:flex;gap:8px;align-items:center}
+.so-m{display:none}
 .head h1{font-size:24px;letter-spacing:-.015em}
 .head p{margin:4px 0 0;color:var(--muted)}
 .head .sp{flex:1}
@@ -306,6 +308,9 @@ tr.sub-row td{font-size:13px}tr.sub-row td:first-child{padding-left:28px}
   .ov.drawer .modal{border-radius:18px 18px 0 0;height:94%}
   .modal.alta{height:96%;max-height:96%}
   .hide-m{display:none}
+  .so-m{display:inline}
+  .head .acoes{width:100%;flex-wrap:nowrap}
+  .head .acoes .btn{flex:1 1 0;min-width:0;justify-content:center;padding-left:8px;padding-right:8px;white-space:nowrap;gap:6px}
   input:not([type=checkbox]):not([type=radio]),select,textarea,.field{font-size:16px!important}
   .search{position:static}
   .sresults{position:absolute;top:calc(100% + 4px);left:8px;right:8px;width:auto;min-width:0;max-height:68vh}
@@ -762,7 +767,7 @@ function shell(){
     <section class="content" id="view"></section>
   </div>
   <nav class="mobnav">${[["hoje","Hoje","grid"],["itens","Itens","box"],["cirurgias","Cirurgias","clip"],["movimentacoes","Registros","swap"],["validades","Validades","cal"],["mais","Mais","menu"]].map(([r,t,i]) => { const on = S.rota === r || (r === "mais" && ["mais","backup","compras","auditoria","usuarios"].includes(S.rota)); return `<a href="#${r}" class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""}>${ic(i,20)}${t}</a>`; }).join("")}</nav>
-  <button class="fab" data-act="novaMov" aria-label="Nova movimentação" ${S.offline ? "disabled" : ""}>${ic("plus",26,2.2)}</button>
+
 </div>`;
 }
 
@@ -793,7 +798,7 @@ function vHoje(){
   const maxCat = Math.max(1, ...porCat.map(x => x.v));
   return `${banners()}
   <div class="head"><div><h1>${saudacao()}, ${esc(S.sessao.nome.split(" ")[0])}</h1><p>${its.length} itens ativos · ${D.alertas.length} ${D.alertas.length === 1 ? "alerta" : "alertas"} · atualizado às ${fHora(S.carregadoEm || Date.now())}</p></div><div class="sp"></div>
-    <button class="btn" data-act="importNF" ${S.offline ? "disabled" : ""}>${ic("up",16)}Importar nota fiscal</button><button class="btn" data-act="novaMov" data-tipo="entrada" ${S.offline ? "disabled" : ""}>${ic("down",16)}Dar entrada</button></div>
+    <div class="acoes"><button class="btn" data-act="importNF" ${S.offline ? "disabled" : ""}>${ic("up",16)}<span class="hide-m">Importar nota fiscal</span><span class="so-m">Importar NF</span></button><button class="btn pri" data-act="novaMov" data-tipo="entrada" ${S.offline ? "disabled" : ""}>${ic("down",16)}Dar entrada</button></div></div>
   <div class="kpis">
     ${k("box","accent","Itens ativos", its.length, `${lotesAtivos} lotes com saldo`, "itens")}
     ${k("cart","warn","Abaixo do mínimo", baixo, semMin ? `${semMin} sem mínimo definido` : "mínimos definidos", "compras")}
@@ -840,7 +845,7 @@ function rowTL(m){
 function vItens(){
   const f = S.f;
   return `${banners()}<div class="head"><div><h1>Itens</h1><p>Agrupados pelo nosso código: o saldo soma todos os fornecedores e lotes. Toque no código para ver as opções e depois no item para ver lotes e histórico.</p></div><div class="sp"></div>
-    <button class="btn" data-act="exportItens">${ic("down",16)}Exportar planilha</button><button class="btn" data-act="importNF" ${S.offline ? "disabled" : ""}>${ic("up",16)}Importar nota fiscal</button><button class="btn pri" data-act="editItem" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Novo item</button></div>
+    <div class="acoes"><button class="btn" data-act="exportItens">${ic("down",16)}<span class="hide-m">Exportar planilha</span><span class="so-m">Exportar</span></button><button class="btn" data-act="importNF" ${S.offline ? "disabled" : ""}>${ic("up",16)}<span class="hide-m">Importar nota fiscal</span><span class="so-m">Importar NF</span></button><button class="btn pri" data-act="editItem" ${S.offline ? "disabled" : ""}>${ic("plus",16,2.2)}Novo item</button></div></div>
   <div class="card"><div class="toolbar">
     <div class="search">${ic("search",16)}<input data-f="q" value="${esc(f.q || "")}" placeholder="Nome, descrição, código ou fornecedor" aria-label="Filtrar itens"></div>
     <select class="field" data-f="cat" aria-label="Categoria"><option value="">Todas as categorias</option>${D.cats.map(c => `<option ${f.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
@@ -952,10 +957,10 @@ function listaMovs(){
 /* ---- Validades ---- */
 const COL_VAL = [
   ["item","Produto (código)","", x => x.i.codigo || x.i.nome],
-  ["lote","Lote","", x => x.l.lote],
+  ["qtd","Qtd.","r", x => Number(x.l.quantidade)],
   ["fab","Fabricação","hide-m", x => x.l.fabricacao],
   ["val","Validade","", x => x.l.validade],
-  ["qtd","Qtd.","r", x => Number(x.l.quantidade)],
+  ["lote","Lote","", x => x.l.lote],
   ["local","Local","hide-m", x => x.i.local],
   ["acao","","r"]
 ];
@@ -965,8 +970,7 @@ function vValidades(){
   return `${banners()}<div class="head"><div><h1>Validades</h1><p>Lotes com saldo, do que vence primeiro ao último. Clique no título de uma coluna para ordenar. A saída sugere sempre o lote que vence primeiro.</p></div><div class="sp"></div><button class="btn" data-act="exportVal">${ic("down",16)}Exportar planilha</button></div>
   <div class="groups">${g.map(([t, fn, cor]) => { const xs = ordenarPor(lots.filter(fn).sort((a,b) => (a.d ?? 1e9) - (b.d ?? 1e9)), COL_VAL); if(!xs.length) return "";
     return `<div class="card"><div class="card-h"><h2>${t}</h2><span class="pill p-${cor}">${xs.length} ${xs.length === 1 ? "lote" : "lotes"}</span></div><div class="tbl-wrap"><table><thead><tr>${COL_VAL.map(thOrd).join("")}</tr></thead><tbody>
-    ${xs.map(({i,l}) => `<tr class="click" data-item="${i.id}"><td>${i.codigo ? `<span class="grp-code" style="margin-bottom:4px">${esc(i.codigo)}</span><br>` : ""}<b>${esc(i.nome)}</b><span class="sub">${esc(i.fornecedor || i.categoria)}</span></td><td>${esc(l.lote || "—")}</td><td class="hide-m num">${fData(l.fabricacao)}</td><td>${pillValidade(l.validade)}${l.fabricacao && l.validade && l.validade < l.fabricacao ? ' <span class="pill p-warn" title="A validade é anterior à fabricação: confira a digitação">confira datas</span>' : ""}</td><td class="r num"><b>${fNum(l.quantidade)}</b></td><td class="hide-m">${esc(i.local || "—")}</td>
-    <td class="r">${cor === "crit" && !S.offline ? `<button class="btn sm danger" data-act="novaMov" data-tipo="descarte" data-it="${i.id}" data-lote="${l.id}">Descartar</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`; }).join("")}</div>`;
+    ${xs.map(({i,l}) => `<tr class="click" data-item="${i.id}"><td>${i.codigo ? `<span class="grp-code" style="margin-bottom:4px">${esc(i.codigo)}</span><br>` : ""}<b>${esc(i.nome)}</b><span class="sub">${esc(i.fornecedor || i.categoria)}</span></td><td class="r num"><b>${fNum(l.quantidade)}</b></td><td class="hide-m num">${fData(l.fabricacao)}</td><td>${pillValidade(l.validade)}${l.fabricacao && l.validade && l.validade < l.fabricacao ? ' <span class="pill p-warn" title="A validade é anterior à fabricação: confira a digitação">confira datas</span>' : ""}</td><td>${esc(l.lote || "—")}</td><td class="hide-m">${esc(i.local || "—")}</td><td class="r">${cor === "crit" && !S.offline ? `<button class="btn sm danger" data-act="novaMov" data-tipo="descarte" data-it="${i.id}" data-lote="${l.id}">Descartar</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`; }).join("")}</div>`;
 }
 
 /* ---- Lista de compras ---- */
@@ -1730,7 +1734,7 @@ function renderLista(manter){
         <td class="r">${ro ? `<b class="num">${fNum(x.quantidade)}</b>` : `<input class="field num" style="width:90px;text-align:right" type="number" min="0" step="any" data-le="${k}" value="${esc(x.quantidade)}">`} <span class="muted">${esc(low((D.idx[x.item_id] || {}).unidade))}</span></td>
         ${adm ? `<td class="r num hide-m">${cu != null ? fBRL(cu) : "—"}</td><td class="r num">${cu != null ? fBRL(cu * Number(x.quantidade || 0)) : "—"}</td>` : ""}
         ${ro ? "" : `<td class="r"><button class="iconbtn" style="width:32px;height:32px" data-act="leDel" data-k="${k}" aria-label="Remover">${ic("x",14)}</button></td>`}</tr>`; }).join("") || `<tr><td colspan="5"><div class="empty">Nenhum item. Busque abaixo para adicionar.</div></td></tr>`}
-      ${adm && L2.itens.length ? `<tr><td colspan="${ro ? 3 : 3}" class="r"><b>Custo total da lista</b>${c.falta ? ' <span class="pill p-warn">há itens sem custo</span>' : ""}</td><td class="r num"><b>${fBRL(c.t)}</b></td>${ro ? "" : "<td></td>"}</tr>` : ""}
+      ${adm && L2.itens.length ? `<tr><td colspan="2" class="r"><b>Custo total da lista</b>${c.falta ? ' <span class="pill p-warn">há itens sem custo</span>' : ""}</td><td class="hide-m"></td><td class="r num" style="white-space:nowrap"><b>${fBRL(c.t)}</b></td>${ro ? "" : "<td></td>"}</tr>` : ""}
     </tbody></table></div>
     ${ro ? "" : `<label class="f">Adicionar item<input id="le_busca" value="${esc(L2.busca)}" placeholder="Digite nome, código ou código do fornecedor" autocomplete="off"></label><div class="plist" id="le_res">${resBusca("le", L2.busca)}</div>`}
     <div class="err" id="le_err" role="alert"></div></div>
